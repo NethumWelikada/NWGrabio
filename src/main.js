@@ -3,7 +3,7 @@
 // Developed by Nethum Welikada
 // Master of Engineering in Internetworking, Dalhousie University, Halifax, Nova Scotia, Canada
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage } = require("electron");
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, session, nativeTheme } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -92,6 +92,10 @@ function createWindow() {
     minWidth: 920,
     minHeight: 620,
     backgroundColor: "#17181A",
+    // Windows 11 paints the window border in the user's accent colour
+    // (e.g. gold) when "Show accent colour on title bars and window borders"
+    // is on. Turn that off so the dark app keeps a neutral dark border.
+    accentColor: false,
     icon: path.join(__dirname, "..", "assets", "icon.png"),
     title: `${APP_NAME} | ${APP_TAGLINE}`,
     titleBarStyle: "hidden",
@@ -109,6 +113,19 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
+
+  // The Search player embeds YouTube / SoundCloud. Any link or popup they
+  // open goes to the user's browser; the app window itself never navigates.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (!url.startsWith("file://")) {
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
 
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
@@ -174,6 +191,21 @@ app.whenReady().then(() => {
   // default white styling regardless of our CSS, since it's outside the
   // web page entirely. The app's own dark custom title bar replaces it.
   Menu.setApplicationMenu(null);
+  // The app is dark-only: tell Windows so the window frame, border and
+  // native dialogs/menus are drawn dark too.
+  nativeTheme.themeSource = "dark";
+
+  // YouTube's embedded player refuses to load without a Referer, and pages
+  // loaded from file:// don't send one. Identify the embed as coming from
+  // NWGrabio's own website.
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ["https://www.youtube-nocookie.com/embed/*", "https://www.youtube.com/embed/*"] },
+    (details, callback) => {
+      details.requestHeaders["Referer"] = WEBSITE_URL;
+      callback({ requestHeaders: details.requestHeaders });
+    }
+  );
+
   createWindow();
   createTray();
   setupAutoUpdater();
@@ -313,6 +345,7 @@ app.on("before-quit", () => {
   // background if the app is closed while a download/conversion is running.
   killProcessTree(activeDownloadProcess);
   killProcessTree(activeConvertProcess);
+  killProcessTree(activeSearchProcess);
 });
 
 // ---------- IPC: settings ----------
@@ -405,6 +438,125 @@ ipcMain.handle("ytdlp:fetchInfo", async (event, url) => {
     });
 
     proc.on("error", (err) => reject(err));
+  });
+});
+
+// ---------- yt-dlp: search ----------
+
+const SEARCH_PREFIX = { youtube: "ytsearch", youtube_new: "ytsearchdate", soundcloud: "scsearch" };
+let activeSearchProcess = null;
+
+function pickThumbnail(entry) {
+  if (Array.isArray(entry.thumbnails) && entry.thumbnails.length) {
+    // Smallest one that's still at least 320px wide keeps the grid light.
+    const sized = entry.thumbnails.filter((t) => t && t.url && /^https?:/i.test(t.url));
+    const good = sized.filter((t) => (t.width || 0) >= 320).sort((a, b) => (a.width || 0) - (b.width || 0));
+    if (good.length) return good[0].url;
+    if (sized.length) return sized[sized.length - 1].url;
+  }
+  if (entry.thumbnail && /^https?:/i.test(entry.thumbnail)) return entry.thumbnail;
+  return null;
+}
+
+function normalizeResult(entry, source) {
+  if (!entry || typeof entry !== "object") return null;
+  const isYouTube = source !== "soundcloud";
+  let url = entry.webpage_url || entry.original_url || entry.url;
+  if (isYouTube && entry.id && (!url || !/^https?:/i.test(url))) url = `https://www.youtube.com/watch?v=${entry.id}`;
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  // Skip channels/playlists that YouTube search sometimes mixes in.
+  if (isYouTube && /\/(channel|c|user|playlist|@)/i.test(url) && !/watch\?v=|shorts\//i.test(url)) return null;
+  let thumb = pickThumbnail(entry);
+  if (!thumb && isYouTube && entry.id) thumb = `https://i.ytimg.com/vi/${entry.id}/mqdefault.jpg`;
+  let embed = null;
+  if (isYouTube && entry.id && /^[\w-]{6,20}$/.test(entry.id)) {
+    embed = `https://www.youtube-nocookie.com/embed/${entry.id}?autoplay=1&rel=0&modestbranding=1`;
+  } else if (!isYouTube) {
+    embed = `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&auto_play=true&visual=true&hide_related=true&show_comments=false`;
+  }
+  return {
+    id: String(entry.id || url),
+    url,
+    title: entry.title || entry.fulltitle || "Untitled",
+    channel: entry.channel || entry.uploader || entry.creator || "",
+    duration: typeof entry.duration === "number" ? entry.duration : null,
+    views: typeof entry.view_count === "number" ? entry.view_count : null,
+    live: entry.live_status === "is_live" || entry.is_live === true,
+    thumbnail: thumb,
+    embed,
+    source: isYouTube ? "youtube" : "soundcloud",
+  };
+}
+
+ipcMain.handle("search:run", async (event, { query, source, start, count, searchId }) => {
+  const ytDlpPath = getYtDlpPath();
+  if (!fs.existsSync(ytDlpPath)) {
+    return { ok: false, error: "The download engine is missing from this build. Please reinstall NWGrabio." };
+  }
+  const q = String(query || "").replace(/[\r\n]+/g, " ").trim().slice(0, 200);
+  if (!q) return { ok: false, error: "Type something to search for." };
+  const prefix = SEARCH_PREFIX[source] || SEARCH_PREFIX.youtube;
+  const first = Math.max(1, parseInt(start, 10) || 1);
+  const n = Math.min(30, Math.max(1, parseInt(count, 10) || 20));
+  const last = first + n - 1;
+
+  // A new search replaces any search still running.
+  killProcessTree(activeSearchProcess);
+
+  const args = ["-j", "--no-warnings", "--ignore-errors", "--playlist-items", `${first}-${last}`];
+  // YouTube's flat listing already has titles, channels and thumbnails, and
+  // is much faster. SoundCloud's doesn't, so its tracks are resolved fully.
+  if (source !== "soundcloud") args.push("--flat-playlist");
+  args.push("--", `${prefix}${last}:${q}`);
+
+  return new Promise((resolve) => {
+    const proc = spawn(ytDlpPath, args, { windowsHide: true });
+    activeSearchProcess = proc;
+    const results = [];
+    let buf = "";
+    let stderr = "";
+    const timer = setTimeout(() => killProcessTree(proc), 60000);
+
+    proc.stdout.on("data", (d) => {
+      buf += d.toString();
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const r = normalizeResult(JSON.parse(line), source);
+          if (r) {
+            results.push(r);
+            event.sender.send("search:result", { searchId, result: r });
+          }
+        } catch (e) {
+          /* ignore a malformed line */
+        }
+      }
+    });
+    proc.stderr.on("data", (d) => (stderr += d.toString()));
+    proc.on("close", (code) => {
+      clearTimeout(timer);
+      if (activeSearchProcess === proc) activeSearchProcess = null;
+      if (buf.trim()) {
+        try {
+          const r = normalizeResult(JSON.parse(buf), source);
+          if (r) results.push(r);
+        } catch (e) {}
+      }
+      if (results.length || code === 0) {
+        resolve({ ok: true, results, hasMore: results.length >= n });
+      } else if (code === null) {
+        resolve({ ok: false, cancelled: true });
+      } else {
+        const msg = stderr.split(/\r?\n/).filter((l) => /error/i.test(l)).pop() || "Search failed.";
+        resolve({ ok: false, error: msg.replace(/^ERROR:\s*/i, "") });
+      }
+    });
+    proc.on("error", (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: err.message });
+    });
   });
 });
 

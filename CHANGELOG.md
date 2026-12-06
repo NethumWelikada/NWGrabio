@@ -2,6 +2,21 @@
 
 All notable changes to NWGrabio are documented here.
 
+## 1.7.0
+
+### Added
+- **Search.** A new Search tab finds videos on YouTube (most relevant or newest first) and tracks on SoundCloud without opening a browser. Results show the thumbnail, title, channel, length and views, more load with one click, and recent searches are remembered.
+- **Built-in player.** Click any result to play it inside NWGrabio and check it's the right one, then download it as video (at your chosen quality) or as MP3, or add it to the queue. Some YouTube videos only play on YouTube; those get an "Open in browser" link.
+- Developer and university credit in a footer at the bottom of the app.
+- **New app icon and logo**: a blue play button with a download badge. Inside the app and on the website it shows on a transparent background; the Windows app icon, taskbar, tray, installer and favicon use it on a dark tile.
+- The NWGrabio name, logo and tagline now sit at the top of the sidebar, so they show on every page.
+
+### Changed
+- Each queued download keeps the Video or Audio choice it was added with, so a song added as MP3 stays MP3.
+- Pasting a link into Search sends it straight to the Download screen.
+- The window border no longer takes on the Windows accent colour (for example gold); it stays dark to match the app.
+- Website: real screenshots of the app replace the drawn mockup, a new "See it in action" section, an updated features list, and the correct Windows version (10 and 11).
+
 ## 1.6.0
 
 ### Added

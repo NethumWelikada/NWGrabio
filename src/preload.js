@@ -15,6 +15,10 @@ contextBridge.exposeInMainWorld("nwgrabio", {
   onProgress: (callback) => ipcRenderer.on("ytdlp:progress", (event, data) => callback(data)),
   onStatus: (callback) => ipcRenderer.on("ytdlp:status", (event, text) => callback(text)),
 
+  // Search (YouTube, SoundCloud) via yt-dlp
+  search: (payload) => ipcRenderer.invoke("search:run", payload),
+  onSearchResult: (callback) => ipcRenderer.on("search:result", (event, data) => callback(data)),
+
   // Local file converter
   chooseMediaFiles: () => ipcRenderer.invoke("dialog:chooseMediaFiles"),
   chooseConvertFolder: () => ipcRenderer.invoke("dialog:chooseConvertFolder"),

@@ -168,10 +168,11 @@ let currentView = "download";
 function showView(name) {
   currentView = name;
   document.querySelectorAll(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === name));
-  ["download", "convert", "history", "settings"].forEach((v) => ($(`view-${v}`).hidden = v !== name));
+  ["download", "search", "convert", "history", "settings"].forEach((v) => ($(`view-${v}`).hidden = v !== name));
   document.body.classList.toggle("on-convert", name === "convert");
   closePopover();
   if (name === "history") renderHistory();
+  if (name === "search") setTimeout(() => $("search-input").focus(), 0);
 }
 
 // ======================================================================
@@ -344,9 +345,23 @@ function clearUrl() {
 
 // ---------- queue ----------
 
-function addToQueue(url) {
-  const item = { id: dl.nextId++, url, title: null, thumb: null, status: "waiting", percent: 0 };
-  if (dl.preview && dl.preview.url === url && dl.preview.info) {
+// opts: { title, thumb, audio } — the video/audio choice is fixed when the
+// link is added, so a search result queued as MP3 stays MP3.
+function addToQueue(url, opts = {}) {
+  const audio = opts.audio != null ? !!opts.audio : isAudioMode();
+  const item = {
+    id: dl.nextId++,
+    url,
+    title: opts.title || null,
+    thumb: opts.thumb || null,
+    audio,
+    quality: audio ? "audio" : settings.videoQuality || "best",
+    status: "waiting",
+    percent: 0,
+  };
+  if (item.title) {
+    /* already known (search result) */
+  } else if (dl.preview && dl.preview.url === url && dl.preview.info) {
     item.title = dl.preview.info.title;
     item.thumb = dl.preview.info.thumbnail;
   } else {
@@ -435,7 +450,7 @@ function queueRow(it) {
   } else if (it.status === "cancelled") {
     state.textContent = "Cancelled";
   } else {
-    state.textContent = "Waiting";
+    state.textContent = it.audio ? "Waiting · MP3" : "Waiting";
   }
   row.appendChild(main);
 
@@ -536,17 +551,16 @@ async function processQueue() {
     it.percent = 0;
     it.statusText = null;
     it.indeterminate = false;
-    it.audio = isAudioMode();
     renderQueue();
     log(`Downloading: ${it.title || it.url}`);
 
     const result = await api.download({
       url: it.url,
-      quality: settings.quality || "best",
+      quality: it.quality,
       outputDir: settings.outputDir,
       playlist: !!settings.playlist,
       subtitles: !!settings.subtitles,
-      wantsAudioOnly: isAudioMode(),
+      wantsAudioOnly: it.audio,
     });
     it.indeterminate = false;
     it.statusText = null;
@@ -1119,6 +1133,278 @@ function wireConvert() {
 }
 
 // ======================================================================
+// SEARCH (+ built-in player)
+// ======================================================================
+
+const PAGE_SIZE = 20;
+const srch = {
+  source: "youtube", // youtube | soundcloud
+  query: "",
+  results: [],
+  seen: new Set(),
+  next: 1,
+  loading: false,
+  searchId: 0,
+  playing: null,
+};
+
+function formatViews(n) {
+  if (n == null) return "";
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace(/\.0$/, "")}B views`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M views`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K views`;
+  return `${n} view${n === 1 ? "" : "s"}`;
+}
+
+function setSource(src) {
+  srch.source = src;
+  saveSetting("searchSource", src);
+  $("src-youtube").classList.toggle("active", src === "youtube");
+  $("src-soundcloud").classList.toggle("active", src === "soundcloud");
+  $("src-youtube").setAttribute("aria-checked", String(src === "youtube"));
+  $("src-soundcloud").setAttribute("aria-checked", String(src === "soundcloud"));
+  $("newest-wrap").hidden = src !== "youtube";
+  $("search-input").placeholder = src === "youtube" ? "Search YouTube…" : "Search SoundCloud…";
+}
+
+function renderRecentSearches() {
+  const box = $("recent-searches");
+  box.innerHTML = "";
+  const list = settings.recentSearches || [];
+  if (!list.length) return;
+  box.appendChild(el("span", "rs-label", "Recent:"));
+  list.slice(0, 6).forEach((q) => {
+    const c = el("button", "rs-chip", q);
+    c.type = "button";
+    c.addEventListener("click", () => {
+      $("search-input").value = q;
+      $("search-clear").hidden = false;
+      runSearch(true);
+    });
+    box.appendChild(c);
+  });
+}
+
+function rememberSearch(q) {
+  const list = (settings.recentSearches || []).filter((x) => x.toLowerCase() !== q.toLowerCase());
+  list.unshift(q);
+  saveSetting("recentSearches", list.slice(0, 8));
+  renderRecentSearches();
+}
+
+function skeletons(n) {
+  const grid = $("results-grid");
+  for (let i = 0; i < n; i++) {
+    const card = el("div", "result skeleton");
+    card.appendChild(el("div", "r-thumb"));
+    const body = el("div", "r-body");
+    const l1 = el("div", "r-line");
+    const l2 = el("div", "r-line");
+    l2.style.width = "60%";
+    body.appendChild(l1);
+    body.appendChild(l2);
+    card.appendChild(body);
+    grid.appendChild(card);
+  }
+}
+
+function clearSkeletons() {
+  document.querySelectorAll("#results-grid .result.skeleton").forEach((s) => s.remove());
+}
+
+function resultCard(r) {
+  const card = el("div", "result" + (srch.playing && srch.playing.id === r.id ? " playing" : ""));
+  card.dataset.id = r.id;
+
+  const thumb = el("button", "r-thumb");
+  thumb.setAttribute("aria-label", `Play ${r.title}`);
+  if (r.thumbnail) thumb.style.backgroundImage = `url("${r.thumbnail.replace(/"/g, "%22")}")`;
+  const play = el("span", "r-play");
+  play.innerHTML = '<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></span>';
+  thumb.appendChild(play);
+  if (r.live) thumb.appendChild(el("span", "r-badge live", "LIVE"));
+  else if (r.duration) thumb.appendChild(el("span", "r-badge", formatDuration(r.duration)));
+  thumb.addEventListener("click", () => playResult(r));
+  card.appendChild(thumb);
+
+  const body = el("div", "r-body");
+  const title = el("div", "r-title", r.title);
+  title.title = r.title;
+  body.appendChild(title);
+  body.appendChild(el("div", "r-meta", [r.channel, formatViews(r.views)].filter(Boolean).join(" · ") || (r.source === "soundcloud" ? "SoundCloud" : "YouTube")));
+
+  const actions = el("div", "r-actions");
+  const bPlay = el("button", "btn secondary");
+  bPlay.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor;stroke:none"><path d="M8 5v14l11-7z"></path></svg><span>Play</span>';
+  bPlay.addEventListener("click", () => playResult(r));
+  const bVid = el("button", "btn secondary");
+  bVid.innerHTML = ICONS.download.replace("<svg ", '<svg style="width:14px;height:14px" ') + "<span>Video</span>";
+  bVid.title = "Download video";
+  bVid.addEventListener("click", () => downloadResult(r, false));
+  const bAud = el("button", "btn secondary");
+  bAud.innerHTML = ICONS.audio.replace("<svg ", '<svg style="width:14px;height:14px" ') + "<span>MP3</span>";
+  bAud.title = "Download audio (MP3)";
+  bAud.addEventListener("click", () => downloadResult(r, true));
+  actions.appendChild(bPlay);
+  if (r.source !== "soundcloud") actions.appendChild(bVid);
+  actions.appendChild(bAud);
+  body.appendChild(actions);
+  card.appendChild(body);
+  return card;
+}
+
+function addResult(r) {
+  if (srch.seen.has(r.url)) return;
+  srch.seen.add(r.url);
+  srch.results.push(r);
+  const grid = $("results-grid");
+  const firstSkeleton = grid.querySelector(".result.skeleton");
+  const card = resultCard(r);
+  if (firstSkeleton) grid.insertBefore(card, firstSkeleton);
+  else grid.appendChild(card);
+}
+
+async function runSearch(fresh) {
+  const q = $("search-input").value.trim();
+  if (!q) {
+    $("search-input").focus();
+    return;
+  }
+  // A pasted link belongs on the Download screen.
+  if (looksLikeUrl(q)) {
+    showView("download");
+    $("url-input").value = q;
+    onUrlInput();
+    toast("That's a link, so it's ready to download here.");
+    return;
+  }
+  if (fresh) {
+    srch.query = q;
+    srch.results = [];
+    srch.seen = new Set();
+    srch.next = 1;
+    $("results-grid").innerHTML = "";
+    rememberSearch(q);
+  }
+  const id = ++srch.searchId;
+  srch.loading = true;
+  const source = srch.source === "youtube" && $("newest-check").checked ? "youtube_new" : srch.source;
+  srch.activeSource = source;
+  $("search-empty").hidden = true;
+  $("search-more").hidden = true;
+  $("search-btn").disabled = true;
+  $("search-status").className = "search-status";
+  $("search-status").textContent = fresh ? `Searching ${srch.source === "youtube" ? "YouTube" : "SoundCloud"} for “${srch.query}”…` : "Loading more…";
+  skeletons(srch.source === "soundcloud" ? 4 : 8);
+
+  const res = await api.search({ query: srch.query, source, start: srch.next, count: PAGE_SIZE, searchId: id });
+  if (id !== srch.searchId) return; // a newer search replaced this one
+  srch.loading = false;
+  $("search-btn").disabled = false;
+  clearSkeletons();
+
+  if (!res.ok) {
+    if (res.cancelled) return;
+    $("search-status").className = "search-status error";
+    $("search-status").textContent = `Search failed: ${res.error}`;
+    log(`Search failed: ${res.error}`, "error");
+    return;
+  }
+  res.results.forEach(addResult);
+  srch.next += PAGE_SIZE;
+  const n = srch.results.length;
+  if (n === 0) {
+    $("search-status").textContent = `No results for “${srch.query}”. Try different words.`;
+  } else {
+    $("search-status").textContent = `${n} result${n !== 1 ? "s" : ""} for “${srch.query}”. Click a thumbnail to play it here.`;
+  }
+  $("search-more").hidden = !res.hasMore;
+}
+
+function playResult(r) {
+  srch.playing = r;
+  const frame = $("player-frame");
+  frame.innerHTML = "";
+  frame.classList.toggle("audio", r.source === "soundcloud");
+  if (r.embed) {
+    const iframe = document.createElement("iframe");
+    iframe.src = r.embed;
+    iframe.title = r.title;
+    iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
+    iframe.setAttribute("allowfullscreen", "");
+    iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    // Scripts are needed to play; top-level navigation is not allowed, and
+    // popups (e.g. "Watch on YouTube") open in the user's browser.
+    iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox");
+    frame.appendChild(iframe);
+  }
+  $("player-title").textContent = r.title;
+  $("player-meta").textContent = [r.channel, r.duration ? formatDuration(r.duration) : null, formatViews(r.views)].filter(Boolean).join(" · ");
+  $("player-dl-video").hidden = r.source === "soundcloud";
+  const vq = VIDEO_QUALITIES.find((q) => q.key === (settings.videoQuality || "best"));
+  $("player-dl-video-label").textContent = `Download video (${vq ? vq.label : "Best"})`;
+  $("player-note").textContent = r.source === "youtube" ? "Won't play here? Some videos only play on YouTube." : "";
+  $("player").hidden = false;
+  document.querySelectorAll("#results-grid .result").forEach((c) => c.classList.toggle("playing", c.dataset.id === r.id));
+  $("player").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function closePlayer() {
+  $("player-frame").innerHTML = ""; // stops playback
+  $("player").hidden = true;
+  srch.playing = null;
+  document.querySelectorAll("#results-grid .result.playing").forEach((c) => c.classList.remove("playing"));
+}
+
+function downloadResult(r, audio, startNow = true) {
+  const dup = dl.items.find((i) => i.url === r.url && i.audio === audio && (i.status === "waiting" || i.status === "working"));
+  if (dup) {
+    toast("That's already in your downloads.", null, { label: "View", run: () => showView("download") });
+    return;
+  }
+  addToQueue(r.url, { title: r.title, thumb: r.thumbnail, audio });
+  if (startNow) {
+    processQueue();
+    toast(`${audio ? "Downloading audio" : "Downloading"}: ${r.title.length > 40 ? r.title.slice(0, 38) + "…" : r.title}`, "success", {
+      label: "View",
+      run: () => showView("download"),
+    });
+  } else {
+    toast("Added to the queue.", null, { label: "View", run: () => showView("download") });
+  }
+}
+
+function wireSearch() {
+  setSource(settings.searchSource === "soundcloud" ? "soundcloud" : "youtube");
+  renderRecentSearches();
+  $("src-youtube").addEventListener("click", () => setSource("youtube"));
+  $("src-soundcloud").addEventListener("click", () => setSource("soundcloud"));
+  $("search-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    runSearch(true);
+  });
+  $("search-input").addEventListener("input", () => ($("search-clear").hidden = !$("search-input").value));
+  $("search-clear").addEventListener("click", () => {
+    $("search-input").value = "";
+    $("search-clear").hidden = true;
+    $("search-input").focus();
+  });
+  $("search-more").addEventListener("click", () => runSearch(false));
+  $("player-close").addEventListener("click", closePlayer);
+  $("player-dl-video").addEventListener("click", () => srch.playing && downloadResult(srch.playing, false));
+  $("player-dl-audio").addEventListener("click", () => srch.playing && downloadResult(srch.playing, true));
+  $("player-queue").addEventListener("click", () => srch.playing && downloadResult(srch.playing, srch.playing.source === "soundcloud", false));
+  $("player-open").addEventListener("click", (e) => {
+    e.preventDefault();
+    if (srch.playing) api.openExternal(srch.playing.url);
+  });
+  // Results stream in while yt-dlp is still searching.
+  api.onSearchResult(({ searchId, result }) => {
+    if (searchId === srch.searchId && srch.loading) addResult(result);
+  });
+}
+
+// ======================================================================
 // HISTORY
 // ======================================================================
 
@@ -1335,6 +1621,7 @@ async function init() {
 
   wireDownload();
   wireConvert();
+  wireSearch();
   wireUpdates();
 
   renderTypeAndQuality();
@@ -1362,6 +1649,14 @@ async function init() {
   $("clear-history-btn").addEventListener("click", async () => {
     await api.clearHistory();
     renderHistory();
+  });
+  $("footer-website").addEventListener("click", (e) => {
+    e.preventDefault();
+    api.openExternal(WEBSITE);
+  });
+  $("footer-github").addEventListener("click", (e) => {
+    e.preventDefault();
+    api.openExternal(GITHUB);
   });
   $("about-website").addEventListener("click", (e) => {
     e.preventDefault();

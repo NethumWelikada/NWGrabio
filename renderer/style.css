@@ -70,7 +70,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 /* ---------- sidebar ---------- */
 .sidebar {
-  width: 200px;
+  width: 212px;
   flex-shrink: 0;
   background: var(--side);
   border-right: 1px solid var(--border);
@@ -403,3 +403,88 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 /* On Convert the right edge holds the settings panel and its Convert
    button, so toasts and the update card move left of it. */
 body.on-convert .corner { right: 298px; }
+
+/* ---------- layout with footer ---------- */
+.content { display: flex; flex-direction: column; }
+.view { flex: 1; min-height: 0; height: auto; }
+.app-footer {
+  height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 0 28px; border-top: 1px solid var(--border); background: var(--side);
+  font-size: 11px; color: var(--muted);
+}
+.app-footer .credit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.app-footer .credit b { color: var(--text-2); font-weight: 600; }
+.footer-links { display: flex; gap: 14px; flex-shrink: 0; }
+.footer-links a { color: var(--muted); }
+.footer-links a:hover { color: var(--accent-text); }
+.corner { bottom: 44px; }
+
+/* ---------- search ---------- */
+.search-row { display: flex; gap: 8px; align-items: center; }
+.search-row .segmented { height: 48px; align-items: stretch; }
+.search-row .segmented .seg { padding: 0 14px; }
+.search-sub { display: flex; align-items: center; gap: 16px; min-height: 22px; margin-top: -6px; flex-wrap: wrap; }
+.recent-searches { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.recent-searches .rs-label { font-size: 11px; color: var(--muted); }
+.rs-chip { padding: 3px 10px; border-radius: 99px; border: 1px solid var(--border-2); background: transparent; color: var(--text-2); font-size: 11.5px; cursor: pointer; }
+.rs-chip:hover { border-color: var(--accent); color: #fff; }
+
+.player {
+  position: relative; display: flex; gap: 16px; padding: 14px; background: var(--card);
+  border: 1px solid var(--border); border-radius: 12px;
+}
+.player-frame { width: 480px; max-width: 55%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; flex-shrink: 0; }
+.player-frame.audio { aspect-ratio: auto; height: 240px; }
+.player-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+.player-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-right: 30px; }
+.player-title { font-size: 15px; font-weight: 700; line-height: 1.35; }
+.player-meta { font-size: 12px; color: var(--muted); }
+.player-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.player-links { display: flex; gap: 12px; align-items: center; font-size: 12px; margin-top: auto; }
+.player-links a { white-space: nowrap; }
+.player-note { color: var(--muted); font-size: 11px; }
+.player-close { position: absolute; top: 10px; right: 10px; }
+
+.search-status { font-size: 12px; color: var(--muted); }
+.search-status.error { color: var(--error); }
+.results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.result {
+  display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden; transition: border-color 0.15s;
+}
+.result:hover { border-color: #4A4E53; }
+.result.playing { border-color: var(--accent); }
+.r-thumb {
+  position: relative; aspect-ratio: 16 / 9; background: #2C2F33 center / cover no-repeat;
+  border: none; padding: 0; cursor: pointer; display: block; width: 100%;
+}
+.r-thumb .r-play {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: #00000055; opacity: 0; transition: opacity 0.15s;
+}
+.r-thumb:hover .r-play, .r-thumb:focus-visible .r-play { opacity: 1; }
+.r-play span { width: 44px; height: 44px; border-radius: 50%; background: #000000AA; display: flex; align-items: center; justify-content: center; }
+.r-play svg { width: 20px; height: 20px; fill: #fff; stroke: none; margin-left: 3px; }
+.r-badge { position: absolute; right: 6px; bottom: 6px; font-size: 10.5px; font-weight: 600; background: #000000CC; color: #fff; padding: 2px 6px; border-radius: 4px; }
+.r-badge.live { background: #C93C37; }
+.r-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.r-title { font-size: 12.5px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 34px; user-select: text; }
+.r-meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-actions { display: flex; gap: 6px; margin-top: 8px; }
+.r-actions .btn { flex: 1; height: 30px; padding: 0 8px; font-size: 11.5px; }
+.r-actions .btn svg { width: 14px; height: 14px; }
+.result.skeleton .r-thumb { animation: pulse 1.2s ease-in-out infinite; cursor: default; }
+.result.skeleton .r-line { height: 10px; border-radius: 4px; background: #2C2F33; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.5; } }
+.search-more { display: flex; justify-content: center; }
+
+/* ---------- brand block (top of sidebar, visible on every page) ---------- */
+.app-icon { display: block; flex-shrink: 0; }
+.side-brand {
+  display: flex; align-items: center; gap: 11px;
+  padding: 4px 6px 16px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.sb-text { min-width: 0; }
+.sb-name { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; color: #fff; line-height: 1.15; }
+.sb-tag { font-size: 10.5px; font-weight: 600; color: var(--accent-text); margin-top: 3px; line-height: 1.3; }

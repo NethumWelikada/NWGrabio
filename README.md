@@ -4,7 +4,8 @@ Grab Anything, From Anywhere. A free, open source Windows app for
 downloading video and audio from YouTube, TikTok, Instagram, Facebook,
 and 1,000+ other sites, built with Electron.
 
-It also converts video and audio files already on your computer (MP4, MKV,
+It can search YouTube and SoundCloud and play results before downloading,
+and it also converts video and audio files already on your computer (MP4, MKV,
 MOV, WEBM, AVI, GIF, MP3, M4A, WAV, FLAC, OGG, OPUS) from the
 **Convert files** tab, with no download or internet connection needed.
 
