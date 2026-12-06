@@ -1,6 +1,6 @@
 {
   "name": "nwgrabio-electron",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Grab Anything, From Anywhere. A free, open source Windows app for downloading video and audio from YouTube, TikTok, Instagram, Facebook, and 1000+ other sites.",
   "main": "src/main.js",
   "author": "Nethum Welikada",
@@ -20,7 +20,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "artifactName": "NWGrabio-Setup.${ext}"
     },
     "extraResources": [
       {
@@ -33,6 +34,14 @@
       "renderer/**/*",
       "assets/**/*",
       "package.json"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "NethumWelikada",
+        "repo": "NWGrabio",
+        "releaseType": "release"
+      }
     ]
   },
   "devDependencies": {
@@ -40,6 +49,7 @@
     "electron-builder": "^26.15.3"
   },
   "dependencies": {
-    "electron-store": "^8.2.0"
+    "electron-store": "^8.2.0",
+    "electron-updater": "^6.8.11"
   }
 }

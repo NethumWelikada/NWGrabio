@@ -8,7 +8,6 @@ const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const { spawn, exec } = require("child_process");
-const https = require("https");
 const Store = require("electron-store");
 const converter = require("./converter");
 
@@ -30,8 +29,16 @@ const store = new Store({
     convertAudioBitrate: "192",
     convertSameFolder: true,
     convertOutputDir: path.join(os.homedir(), "Downloads"),
+    videoQuality: "best",
+    autoUpdate: true,
+    history: [],
   },
 });
+
+// electron-updater is only loaded when the app is installed (packaged);
+// in development there is no app-update.yml and nothing to update.
+let autoUpdater = null;
+let updateState = { status: "idle", version: null, percent: 0, error: null };
 
 let mainWindow = null;
 let tray = null;
@@ -80,18 +87,18 @@ function getFfmpegPath() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 900,
-    height: 720,
-    minWidth: 820,
-    minHeight: 640,
-    backgroundColor: "#1E1E1E",
+    width: 1080,
+    height: 740,
+    minWidth: 920,
+    minHeight: 620,
+    backgroundColor: "#17181A",
     icon: path.join(__dirname, "..", "assets", "icon.png"),
     title: `${APP_NAME} | ${APP_TAGLINE}`,
     titleBarStyle: "hidden",
     titleBarOverlay: {
-      color: "#252526",
-      symbolColor: "#D4D4D4",
-      height: 37,
+      color: "#121314",
+      symbolColor: "#C9CCD1",
+      height: 38,
     },
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -169,6 +176,130 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();
   createTray();
+  setupAutoUpdater();
+});
+
+// ---------- silent auto-update (GitHub Releases via electron-updater) ----------
+
+function sendUpdateState(patch) {
+  updateState = { ...updateState, ...patch };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("update:state", updateState);
+  }
+}
+
+function setupAutoUpdater() {
+  if (!app.isPackaged) {
+    updateState = { status: "dev", version: null, percent: 0, error: null };
+    return;
+  }
+  try {
+    autoUpdater = require("electron-updater").autoUpdater;
+  } catch (e) {
+    updateState = { status: "error", error: "Updater unavailable" };
+    return;
+  }
+  autoUpdater.autoDownload = store.get("autoUpdate") !== false;
+  // If the user chose "Later", the update installs silently when they quit.
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowDowngrade = false;
+
+  autoUpdater.on("checking-for-update", () => sendUpdateState({ status: "checking", error: null }));
+  autoUpdater.on("update-not-available", () =>
+    sendUpdateState({ status: "uptodate", version: null, percent: 0, lastChecked: Date.now() })
+  );
+  autoUpdater.on("update-available", (info) =>
+    sendUpdateState({
+      status: autoUpdater.autoDownload ? "downloading" : "available",
+      version: info.version,
+      percent: 0,
+      lastChecked: Date.now(),
+    })
+  );
+  autoUpdater.on("download-progress", (p) =>
+    sendUpdateState({ status: "downloading", percent: Math.round(p.percent || 0) })
+  );
+  autoUpdater.on("update-downloaded", (info) => {
+    sendUpdateState({ status: "ready", version: info.version, percent: 100 });
+    notify(APP_NAME, `Version ${info.version} is ready. Restart NWGrabio to finish updating.`);
+  });
+  autoUpdater.on("error", (err) => {
+    // Network hiccups shouldn't alarm the user; the next check retries.
+    sendUpdateState({ status: "error", error: (err && err.message) || String(err), lastChecked: Date.now() });
+  });
+  autoUpdater.on("before-quit-for-update", () => {
+    isQuitting = true;
+  });
+
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 8000);
+  setInterval(check, 4 * 60 * 60 * 1000);
+}
+
+ipcMain.handle("update:getState", () => ({ ...updateState, current: APP_VERSION }));
+
+ipcMain.handle("update:check", async () => {
+  if (!autoUpdater) return { ...updateState, current: APP_VERSION };
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (e) {
+    sendUpdateState({ status: "error", error: e.message });
+  }
+  return { ...updateState, current: APP_VERSION };
+});
+
+ipcMain.handle("update:download", async () => {
+  if (!autoUpdater) return false;
+  sendUpdateState({ status: "downloading", percent: 0 });
+  try {
+    await autoUpdater.downloadUpdate();
+    return true;
+  } catch (e) {
+    sendUpdateState({ status: "error", error: e.message });
+    return false;
+  }
+});
+
+ipcMain.handle("update:install", () => {
+  if (!autoUpdater || updateState.status !== "ready") return false;
+  isQuitting = true;
+  killProcessTree(activeDownloadProcess);
+  killProcessTree(activeConvertProcess);
+  // isSilent = true: no installer wizard, it reuses the existing install
+  // folder. isForceRunAfter = true: NWGrabio reopens when it's done.
+  setImmediate(() => autoUpdater.quitAndInstall(true, true));
+  return true;
+});
+
+ipcMain.handle("update:setAuto", (event, enabled) => {
+  store.set("autoUpdate", !!enabled);
+  if (autoUpdater) autoUpdater.autoDownload = !!enabled;
+  return !!enabled;
+});
+
+// ---------- history (recent downloads & conversions) ----------
+
+ipcMain.handle("history:get", () => {
+  const items = store.get("history") || [];
+  // Flag files that were moved or deleted since, so the UI can grey them out.
+  return items.map((h) => ({ ...h, exists: !!(h.path && fs.existsSync(h.path)) }));
+});
+
+ipcMain.handle("history:add", (event, item) => {
+  if (!item || typeof item.name !== "string") return;
+  const entry = {
+    name: item.name.slice(0, 300),
+    path: typeof item.path === "string" ? item.path : null,
+    kind: item.kind === "convert" ? "convert" : "download",
+    detail: typeof item.detail === "string" ? item.detail.slice(0, 200) : "",
+    at: Date.now(),
+  };
+  const items = [entry, ...(store.get("history") || [])].slice(0, 100);
+  store.set("history", items);
+});
+
+ipcMain.handle("history:clear", () => {
+  store.set("history", []);
 });
 
 app.on("window-all-closed", () => {
@@ -559,34 +690,4 @@ ipcMain.handle("convert:run", async (event, opts) => {
       resolve({ ok: false, error: err.message });
     });
   });
-});
-
-// ---------- update check ----------
-
-function httpsGetJson(url) {
-  return new Promise((resolve, reject) => {
-    https
-      .get(url, { headers: { "User-Agent": "NWGrabio" } }, (res) => {
-        let data = "";
-        res.on("data", (chunk) => (data += chunk));
-        res.on("end", () => {
-          try {
-            resolve(JSON.parse(data));
-          } catch (e) {
-            reject(e);
-          }
-        });
-      })
-      .on("error", reject);
-  });
-}
-
-ipcMain.handle("update:check", async () => {
-  try {
-    const data = await httpsGetJson(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`);
-    const latestTag = (data.tag_name || "").replace(/^v/i, "");
-    return { latest: latestTag, current: APP_VERSION, websiteUrl: WEBSITE_URL };
-  } catch (e) {
-    return { error: true };
-  }
 });

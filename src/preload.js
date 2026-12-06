@@ -32,5 +32,16 @@ contextBridge.exposeInMainWorld("nwgrabio", {
     }
   },
 
+  // History
+  getHistory: () => ipcRenderer.invoke("history:get"),
+  addHistory: (item) => ipcRenderer.invoke("history:add", item),
+  clearHistory: () => ipcRenderer.invoke("history:clear"),
+
+  // Silent auto-update
+  getUpdateState: () => ipcRenderer.invoke("update:getState"),
   checkForUpdates: () => ipcRenderer.invoke("update:check"),
+  downloadUpdate: () => ipcRenderer.invoke("update:download"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
+  setAutoUpdate: (enabled) => ipcRenderer.invoke("update:setAuto", enabled),
+  onUpdateState: (callback) => ipcRenderer.on("update:state", (event, data) => callback(data)),
 });

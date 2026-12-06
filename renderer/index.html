@@ -8,216 +8,273 @@
 <body>
 
 <div class="titlebar">
-  <div class="titlebar-brand">
-    <span class="brand-mark"></span>
-    <span class="titlebar-text">NWGrabio | Grab Anything, From Anywhere.</span>
-  </div>
+  <svg class="logo" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 7v8M8.5 11.5 12 15l3.5-3.5"></path></svg>
+  <span>NWGrabio</span>
 </div>
 
-<div class="app">
-  <header class="app-header">
-    <div class="brand-row">
-      <span class="brand-mark large"></span>
-      <div>
-        <h1>NWGrabio</h1>
-        <p class="tagline">Grab Anything, From Anywhere.</p>
-      </div>
-    </div>
-    <div class="badge-row" id="badge-row">
-      <span class="badge">YouTube</span>
-      <span class="badge">Facebook</span>
-      <span class="badge">TikTok</span>
-      <span class="badge">Instagram</span>
-      <span class="badge">Twitter / X</span>
-      <span class="badge">Vimeo</span>
-      <span class="badge">+1000 more</span>
-    </div>
-  </header>
-
-  <nav class="tabs" role="tablist">
-    <button class="tab active" id="tab-btn-download" data-tab="download" role="tab">&#11015;&#xFE0E; Download</button>
-    <button class="tab" id="tab-btn-convert" data-tab="convert" role="tab">&#8644; Convert files</button>
+<div class="shell">
+  <nav class="sidebar" aria-label="Main">
+    <button class="nav-item active" data-view="download">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>
+      <span>Download</span>
+      <span class="nav-badge" id="nav-badge-download" hidden></span>
+    </button>
+    <button class="nav-item" data-view="convert">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"></path></svg>
+      <span>Convert files</span>
+      <span class="nav-badge" id="nav-badge-convert" hidden></span>
+    </button>
+    <button class="nav-item" data-view="history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+      <span>History</span>
+    </button>
+    <button class="nav-item" data-view="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"></path></svg>
+      <span>Settings</span>
+    </button>
+    <div class="spacer"></div>
+    <button class="version-pill" id="version-pill" title="Updates">
+      <span class="vp-row"><span class="vp-icon" id="vp-icon"><span class="dot"></span></span><span id="vp-line1">Version</span></span>
+      <span class="vp-bar" id="vp-bar" hidden><span id="vp-bar-fill"></span></span>
+      <span class="vp-line2" id="vp-line2">Checking for updates…</span>
+    </button>
   </nav>
 
-  <div class="tab-panel" id="tab-download">
-  <section class="card">
-    <div class="section-label">Add a link</div>
-    <div class="row">
-      <input id="url-input" type="text" placeholder="Paste a YouTube, Facebook, TikTok, Instagram link..." autocomplete="off">
-      <button class="btn secondary" id="paste-btn">Paste</button>
-      <button class="btn secondary" id="queue-btn">+ Queue</button>
-      <button class="btn secondary" id="clear-btn">Clear</button>
-    </div>
-    <p class="hint" id="queue-hint">Paste a link, details load automatically.</p>
+  <main class="content">
 
-    <div class="queue-panel" id="queue-panel" hidden></div>
+    <!-- ===================== DOWNLOAD ===================== -->
+    <section class="view" id="view-download">
+      <div class="view-scroll">
+        <div class="banner" id="whats-new" hidden>
+          <span><b id="whats-new-text">Updated</b> · <a href="#" id="whats-new-link">see what's new</a></span>
+          <button class="icon-btn" id="whats-new-close" aria-label="Dismiss">✕</button>
+        </div>
 
-    <div class="preview" id="preview">
-      <div class="preview-thumb" id="preview-thumb"></div>
-      <div class="preview-text" id="preview-text">Paste a video or page link above. NWGrabio fetches details automatically, no extra clicks.</div>
-    </div>
-  </section>
+        <header class="view-head">
+          <h1>Download</h1>
+          <p>Paste a link from YouTube, TikTok, Instagram, Facebook and 1,000+ more sites.</p>
+        </header>
 
-  <section class="card">
-    <div class="section-label">Download settings</div>
-    <div class="settings-row">
-      <div class="settings-col">
-        <label class="field-label">Quality</label>
-        <div class="select2" id="quality-select">
-          <div class="select2-field" id="quality-field">
-            <span id="quality-value">Best Available (Auto, up to 8K)</span>
-            <span class="select2-arrow">&#9662;</span>
+        <div class="link-row">
+          <label class="link-box" id="link-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path></svg>
+            <input id="url-input" type="text" placeholder="Paste a video or page link…" autocomplete="off" spellcheck="false" aria-label="Video link">
+            <button class="icon-btn" id="clear-btn" aria-label="Clear link" hidden>✕</button>
+          </label>
+          <button class="btn secondary tall" id="paste-btn">Paste</button>
+          <button class="btn secondary tall" id="queue-btn" title="Add to the queue without starting">+ Queue</button>
+        </div>
+
+        <div class="preview" id="preview" hidden>
+          <div class="thumb" id="preview-thumb">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
+            <span class="duration" id="preview-duration" hidden></span>
+          </div>
+          <div class="preview-text">
+            <div class="preview-title" id="preview-title">Fetching video information…</div>
+            <div class="preview-meta" id="preview-meta"></div>
           </div>
         </div>
-        <label class="checkbox-row"><input type="checkbox" id="playlist-check"> Download full playlist</label>
-        <label class="checkbox-row"><input type="checkbox" id="subtitles-check"> Also save subtitles (.srt)</label>
-      </div>
-      <div class="settings-col">
-        <label class="field-label">Save to folder</label>
-        <div class="row">
-          <input id="folder-input" type="text" readonly>
-          <button class="btn secondary" id="browse-btn">Browse</button>
-        </div>
-      </div>
-    </div>
-  </section>
 
-  <section class="card">
-    <div class="section-label">Download</div>
-    <div class="row">
-      <button class="btn primary" id="download-btn">Download</button>
-      <button class="btn danger" id="cancel-btn" disabled>Cancel</button>
-      <button class="btn success" id="open-folder-btn" disabled>Open Folder</button>
-    </div>
-    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
-    <p class="status" id="status-text">Ready</p>
-  </section>
-  </div>
-
-  <div class="tab-panel" id="tab-convert" hidden>
-  <section class="card">
-    <div class="section-label">Add files from your computer</div>
-    <div class="dropzone" id="dropzone" tabindex="0">
-      <div class="dropzone-icon">&#8644;</div>
-      <div class="dropzone-title">Drop video or audio files here</div>
-      <div class="dropzone-sub">or <a id="browse-files-link">browse your computer</a> &middot; MP4, MKV, MOV, AVI, WEBM, MP3, WAV, FLAC, M4A and more</div>
-    </div>
-    <div class="file-list" id="file-list" hidden></div>
-    <div class="row file-list-actions" id="file-list-actions" hidden>
-      <span class="hint" id="file-count"></span>
-      <span class="spacer"></span>
-      <button class="btn secondary" id="add-files-btn">+ Add files</button>
-      <button class="btn secondary" id="clear-files-btn">Clear all</button>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="section-label">Convert settings</div>
-    <div class="settings-row">
-      <div class="settings-col">
-        <label class="field-label">Convert to</label>
-        <div class="select2" id="format-select">
-          <div class="select2-field" id="format-field">
-            <span id="format-value">MP4</span>
-            <span class="select2-arrow">&#9662;</span>
+        <div class="options-row">
+          <div class="opt-group">
+            <span class="opt-label">Type</span>
+            <div class="segmented" role="radiogroup" aria-label="Type">
+              <button class="seg active" id="type-video" role="radio" aria-checked="true">Video</button>
+              <button class="seg" id="type-audio" role="radio" aria-checked="false">Audio only (MP3)</button>
+            </div>
+          </div>
+          <div class="opt-group" id="quality-group">
+            <span class="opt-label">Quality</span>
+            <div class="chips" id="quality-chips" role="radiogroup" aria-label="Quality"></div>
+          </div>
+          <div class="opt-group checks">
+            <label class="check"><input type="checkbox" id="playlist-check"> Full playlist</label>
+            <label class="check"><input type="checkbox" id="subtitles-check"> Subtitles (.srt)</label>
           </div>
         </div>
+
+        <div class="action-row">
+          <button class="btn primary big" id="download-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>
+            <span id="download-btn-label">Download</span>
+          </button>
+          <span class="save-to">Saving to <a href="#" id="folder-link" title="Open folder"></a> · <a href="#" id="browse-btn">change</a></span>
+        </div>
+
+        <div class="list-head">
+          <span id="queue-title">QUEUE</span>
+          <a href="#" id="clear-finished" hidden>Clear finished</a>
+        </div>
+        <div class="item-list" id="queue-list"></div>
+        <div class="empty-note" id="queue-empty">Your downloads will show up here with their progress.</div>
+      </div>
+    </section>
+
+    <!-- ===================== CONVERT ===================== -->
+    <section class="view convert-view" id="view-convert" hidden>
+      <div class="convert-main view-scroll">
+        <header class="view-head">
+          <h1>Convert files</h1>
+          <p>Change videos and audio on your computer to another format. Works offline.</p>
+        </header>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Add files to convert">
+          <div class="dz-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"></path></svg></div>
+          <div class="dz-text">
+            <b id="dz-title">Drop video or audio files here</b>
+            <span>or <a id="browse-files-link">browse your computer</a> · MP4, MKV, MOV, AVI, WEBM, MP3, WAV, FLAC, M4A and more</span>
+          </div>
+        </div>
+
+        <div class="list-head" id="files-head" hidden>
+          <span id="file-count">FILES</span>
+          <a href="#" id="clear-files-btn">Clear all</a>
+        </div>
+        <div class="item-list" id="file-list"></div>
+      </div>
+
+      <aside class="convert-side">
+        <div class="side-title">Convert to</div>
+        <span class="opt-label">Video</span>
+        <div class="format-grid" id="video-formats"></div>
+        <span class="opt-label">Audio</span>
+        <div class="format-grid" id="audio-formats"></div>
+        <p class="hint" id="format-hint"></p>
+
         <div id="video-options">
-          <div class="settings-row tight">
-            <div class="settings-col">
-              <label class="field-label">Quality</label>
-              <div class="select2" id="vquality-select">
-                <div class="select2-field" id="vquality-field"><span id="vquality-value">Balanced</span><span class="select2-arrow">&#9662;</span></div>
-              </div>
-            </div>
-            <div class="settings-col">
-              <label class="field-label">Resolution</label>
-              <div class="select2" id="resolution-select">
-                <div class="select2-field" id="resolution-field"><span id="resolution-value">Keep original</span><span class="select2-arrow">&#9662;</span></div>
-              </div>
-            </div>
+          <div id="vquality-wrap">
+            <span class="opt-label">Quality</span>
+            <div class="segmented full" id="vquality-seg"></div>
           </div>
+          <span class="opt-label">Resolution</span>
+          <div class="select" id="resolution-select"></div>
         </div>
         <div id="audio-options" hidden>
-          <label class="field-label">Audio bitrate</label>
-          <div class="select2" id="bitrate-select">
-            <div class="select2-field" id="bitrate-field"><span id="bitrate-value">192 kbps</span><span class="select2-arrow">&#9662;</span></div>
+          <span class="opt-label">Audio bitrate</span>
+          <div class="select" id="bitrate-select"></div>
+        </div>
+
+        <label class="check"><input type="checkbox" id="same-folder-check" checked> Save next to the original</label>
+        <div class="folder-row" id="convert-folder-row" hidden>
+          <span class="folder-path" id="convert-folder-path"></span>
+          <button class="btn secondary small" id="convert-browse-btn">Change</button>
+        </div>
+
+        <div class="spacer"></div>
+        <p class="side-status" id="convert-status-text">Add files to get started</p>
+        <div class="progress" id="convert-progress" hidden><div id="convert-progress-fill"></div></div>
+        <button class="btn primary big full" id="convert-btn" disabled>Convert</button>
+        <button class="btn danger big full" id="convert-cancel-btn" hidden>Cancel</button>
+      </aside>
+    </section>
+
+    <!-- ===================== HISTORY ===================== -->
+    <section class="view" id="view-history" hidden>
+      <div class="view-scroll">
+        <header class="view-head row">
+          <div>
+            <h1>History</h1>
+            <p>Everything you've downloaded or converted.</p>
+          </div>
+          <button class="btn secondary" id="clear-history-btn">Clear history</button>
+        </header>
+        <div class="item-list" id="history-list"></div>
+        <div class="empty-note" id="history-empty">Nothing yet. Finished downloads and conversions appear here.</div>
+
+        <details class="log-details">
+          <summary>Activity log</summary>
+          <div class="log-box" id="log-box"></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- ===================== SETTINGS ===================== -->
+    <section class="view" id="view-settings" hidden>
+      <div class="view-scroll narrow">
+        <header class="view-head">
+          <h1>Settings</h1>
+          <p>Changes save automatically.</p>
+        </header>
+
+        <div class="card">
+          <div class="card-title">Downloads</div>
+          <div class="setting-row">
+            <div><div class="s-label">Save downloads to</div><div class="s-sub" id="set-download-folder"></div></div>
+            <button class="btn secondary" id="set-download-browse">Change</button>
           </div>
         </div>
-        <p class="hint" id="format-hint"></p>
-      </div>
-      <div class="settings-col">
-        <label class="field-label">Save converted files to</label>
-        <label class="checkbox-row first"><input type="checkbox" id="same-folder-check" checked> Same folder as the original file</label>
-        <div class="row" id="convert-folder-row" style="margin-top:8px;">
-          <input id="convert-folder-input" type="text" readonly>
-          <button class="btn secondary" id="convert-browse-btn">Browse</button>
+
+        <div class="card">
+          <div class="card-title">Converted files</div>
+          <div class="setting-row">
+            <div><div class="s-label">Save next to the original file</div><div class="s-sub">Otherwise they go to the folder below.</div></div>
+            <label class="switch"><input type="checkbox" id="set-same-folder"><span></span></label>
+          </div>
+          <div class="setting-row">
+            <div><div class="s-label">Other folder</div><div class="s-sub" id="set-convert-folder"></div></div>
+            <button class="btn secondary" id="set-convert-browse">Change</button>
+          </div>
         </div>
-        <p class="hint">Originals are never changed or overwritten.</p>
+
+        <div class="card" id="updates-card">
+          <div class="card-title">Updates</div>
+          <div class="setting-row">
+            <div><div class="s-label">Install updates automatically</div><div class="s-sub">New versions download in the background and install when you restart.</div></div>
+            <label class="switch"><input type="checkbox" id="set-auto-update"><span></span></label>
+          </div>
+          <div class="setting-row">
+            <div><div class="s-label" id="upd-version">Version</div><div class="s-sub" id="upd-status">Checking…</div></div>
+            <div class="row-btns">
+              <button class="btn secondary" id="upd-check-btn">Check now</button>
+              <button class="btn primary" id="upd-download-btn" hidden>Download update</button>
+              <button class="btn primary" id="upd-restart-btn" hidden>Restart to update</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">About</div>
+          <div class="about">
+            <svg class="logo big" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 7v8M8.5 11.5 12 15l3.5-3.5"></path></svg>
+            <div>
+              <div class="s-label">NWGrabio <span id="about-version"></span></div>
+              <div class="s-sub">Grab Anything, From Anywhere.</div>
+            </div>
+          </div>
+          <div class="kv"><span>Developer</span><span>Nethum Welikada</span></div>
+          <div class="kv"><span>Program</span><span>Master of Engineering in Internetworking</span></div>
+          <div class="kv"><span>University</span><span>Dalhousie University, Halifax, Nova Scotia, Canada</span></div>
+          <div class="about-links">
+            <a href="#" id="about-website">Website</a>
+            <a href="#" id="about-github">GitHub</a>
+          </div>
+          <p class="s-sub" style="margin-top:10px">MIT License. Built with yt-dlp and ffmpeg, open source projects used under their own licenses.</p>
+        </div>
       </div>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="section-label">Convert</div>
-    <div class="row">
-      <button class="btn primary" id="convert-btn">Convert</button>
-      <button class="btn danger" id="convert-cancel-btn" disabled>Cancel</button>
-      <button class="btn success" id="convert-open-btn" disabled>Open Folder</button>
-    </div>
-    <div class="progress-track"><div class="progress-fill" id="convert-progress-fill"></div></div>
-    <p class="status" id="convert-status-text">Add files to get started</p>
-  </section>
-  </div>
-
-  <div class="toast" id="toast" hidden></div>
-
-  <section class="body-row">
-    <div class="log-col">
-      <div class="section-label">Activity log</div>
-      <div class="log-box" id="log-box"></div>
-    </div>
-    <div class="recent-col">
-      <div class="section-label">Recent files</div>
-      <div class="recent-box" id="recent-box">
-        <div class="muted-note">Nothing yet.</div>
-      </div>
-    </div>
-  </section>
-
-  <footer class="app-footer">
-    <span id="footer-credit">Developed by Nethum Welikada &middot; Master of Engineering in Internetworking, Dalhousie University, Halifax, Nova Scotia, Canada</span>
-    <span class="footer-links">
-      <a href="#" id="footer-website">Website</a>
-      <a href="#" id="footer-github">GitHub</a>
-      <a href="#" id="footer-about">About</a>
-    </span>
-  </footer>
+    </section>
+  </main>
 </div>
 
-<div class="modal-overlay" id="about-overlay" hidden>
-  <div class="modal">
-    <div class="brand-row">
-      <span class="brand-mark large"></span>
-      <div>
-        <h1>NWGrabio</h1>
-        <p class="tagline">Grab Anything, From Anywhere.</p>
+<!-- toasts & update card (bottom right) -->
+<div class="corner" id="corner">
+  <div class="update-card" id="update-card" hidden>
+    <div class="uc-top">
+      <div class="uc-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></div>
+      <div class="uc-text">
+        <b id="uc-title">Update ready</b>
+        <span id="uc-sub">Restart to finish updating. Takes a few seconds.</span>
       </div>
     </div>
-    <div class="modal-body">
-      <div class="kv"><span>Version</span><span id="about-version">-</span></div>
-      <div class="kv"><span>Developer</span><span>Nethum Welikada</span></div>
-      <div class="kv"><span>Program</span><span>Master of Engineering in Internetworking</span></div>
-      <div class="kv"><span>University</span><span>Dalhousie University, Halifax, Nova Scotia, Canada</span></div>
-      <a href="#" id="about-website" class="modal-link">nethumwelikada.github.io/NWGrabio</a>
-      <a href="#" id="about-github" class="modal-link">github.com/NethumWelikada</a>
-      <p class="muted-note" style="margin-top:12px;">Licensed under the MIT License. Built with yt-dlp and ffmpeg, open source projects used under their own licenses.</p>
-    </div>
-    <div class="modal-actions">
-      <button class="btn secondary" id="about-close">Close</button>
+    <div class="uc-btns">
+      <button class="btn secondary small" id="uc-later">Later</button>
+      <button class="btn primary small" id="uc-restart">Restart now</button>
     </div>
   </div>
+  <div id="toasts"></div>
 </div>
+
+<div class="popover" id="popover" hidden></div>
 
 <script src="renderer.js"></script>
 </body>

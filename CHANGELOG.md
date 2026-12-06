@@ -2,6 +2,22 @@
 
 All notable changes to NWGrabio are documented here.
 
+## 1.6.0
+
+### Added
+- **Automatic updates.** NWGrabio now updates itself. New versions download quietly in the background (progress shows in the sidebar, no popups), then a small card offers "Restart now" or "Later". Choosing Later installs the update the next time you close the app. It never restarts in the middle of a download or conversion: it waits until your work is done. You can turn this off in Settings › Updates. (This update has to be installed from the website one last time; every version after it installs itself.)
+- **History** screen listing everything you've downloaded or converted, with a button to show each file in its folder. Kept between sessions.
+- **Settings** screen for download and converted file folders, updates, and app info.
+- Drop video or audio files anywhere in the window to convert them.
+
+### Changed
+- **New look.** A sidebar takes you between Download, Convert files, History and Settings.
+- Download: bigger link box with a video preview (thumbnail, title, channel, length). Pick the quality with one click (Best, 4K, 1080p, 720p, or More for 8K, 2K, 480p, 360p) and switch between Video and Audio only.
+- The download queue shows every link with its own progress bar, speed and time left. Failed items show why, and can be retried with one click. You can add links while a download is running.
+- Convert: file list on the left, and formats as one-click buttons on the right with a single "Convert N files" button.
+- Messages appear as small notices in the corner instead of pop-up dialogs.
+- The website now uses a dark theme that matches the app.
+
 ## 1.5.0
 
 ### Added

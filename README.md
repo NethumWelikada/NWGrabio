@@ -8,6 +8,15 @@ It also converts video and audio files already on your computer (MP4, MKV,
 MOV, WEBM, AVI, GIF, MP3, M4A, WAV, FLAC, OGG, OPUS) from the
 **Convert files** tab, with no download or internet connection needed.
 
+Installed copies update themselves automatically from GitHub Releases.
+
+## Releasing an update
+
+1. Raise `"version"` in `package.json` and add a section for it at the top
+   of `CHANGELOG.md`.
+2. Push to `main`. GitHub Actions builds the installer and publishes the
+   release (with `latest.yml`), and every installed copy picks it up.
+
 ## Requirements
 
 - Node.js 18 or newer
