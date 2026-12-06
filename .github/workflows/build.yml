@@ -46,22 +46,28 @@ jobs:
       - name: Build the Windows installer
         run: npm run dist -- --win nsis --publish never
 
-      - name: Rename installer to match the website's expected filename
+      # package.json sets artifactName to NWGrabio-Setup.exe, which is the
+      # name the website links to and the name latest.yml (auto-update) uses.
+      - name: Locate installer and auto-update files
         run: |
-          $exe = Get-ChildItem -Path "dist" -Filter "*.exe" | Select-Object -First 1
-          Rename-Item -Path $exe.FullName -NewName "NWGrabio-Setup.exe"
+          if (-not (Test-Path "dist\NWGrabio-Setup.exe")) { Write-Error "dist\NWGrabio-Setup.exe missing"; Get-ChildItem dist; exit 1 }
+          if (-not (Test-Path "dist\latest.yml")) { Write-Error "dist\latest.yml missing (needed for auto-update)"; exit 1 }
           echo "INSTALLER_PATH=dist\NWGrabio-Setup.exe" >> $env:GITHUB_ENV
 
       - name: Upload installer as a downloadable artifact
         uses: actions/upload-artifact@v4
         with:
           name: NWGrabio-Setup
-          path: ${{ env.INSTALLER_PATH }}
+          path: |
+            dist/NWGrabio-Setup.exe
+            dist/NWGrabio-Setup.exe.blockmap
+            dist/latest.yml
 
       # Publishes a GitHub Release for the version in package.json, but only
-      # if that release doesn't exist yet. The website's download button and
-      # the app's update check both read the latest release, so bumping the
-      # version in package.json and pushing is all it takes to ship an update.
+      # if that release doesn't exist yet. The website's download button reads
+      # the installer from it, and installed apps read latest.yml from it to
+      # update themselves silently. Bumping the version in package.json and
+      # pushing is all it takes to ship an update.
       - name: Publish release for this version (if new)
         shell: pwsh
         env:
@@ -83,5 +89,7 @@ jobs:
           }
           if ($notes.Count -eq 0) { $notes = @("NWGrabio $version") }
           $notes -join "`n" | Out-File -Encoding utf8 release-notes.md
-          gh release create $tag "$env:INSTALLER_PATH" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "NWGrabio $version" --notes-file release-notes.md --latest
+          $assets = @("dist/NWGrabio-Setup.exe", "dist/latest.yml")
+          if (Test-Path "dist/NWGrabio-Setup.exe.blockmap") { $assets += "dist/NWGrabio-Setup.exe.blockmap" }
+          gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "NWGrabio $version" --notes-file release-notes.md --latest
           exit $LASTEXITCODE
