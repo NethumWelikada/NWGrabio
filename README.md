@@ -4,6 +4,10 @@ Grab Anything, From Anywhere. A free, open source Windows app for
 downloading video and audio from YouTube, TikTok, Instagram, Facebook,
 and 1,000+ other sites, built with Electron.
 
+It also converts video and audio files already on your computer (MP4, MKV,
+MOV, WEBM, AVI, GIF, MP3, M4A, WAV, FLAC, OGG, OPUS) from the
+**Convert files** tab, with no download or internet connection needed.
+
 ## Requirements
 
 - Node.js 18 or newer
@@ -46,6 +50,7 @@ The finished installer appears in `dist/`.
 
 ```
 src/main.js         Electron main process: window, tray, yt-dlp control
+src/converter.js     Local file converter: format presets and ffmpeg arguments
 src/preload.js       IPC bridge exposed to the renderer
 renderer/            The UI (HTML/CSS/JS)
 assets/               App icons

@@ -10,6 +10,7 @@ const os = require("os");
 const { spawn, exec } = require("child_process");
 const https = require("https");
 const Store = require("electron-store");
+const converter = require("./converter");
 
 const APP_NAME = "NWGrabio";
 const APP_TAGLINE = "Grab Anything, From Anywhere.";
@@ -23,6 +24,12 @@ const store = new Store({
     outputDir: path.join(os.homedir(), "Downloads"),
     playlist: false,
     subtitles: false,
+    convertFormat: "mp4",
+    convertVideoQuality: "balanced",
+    convertResolution: "original",
+    convertAudioBitrate: "192",
+    convertSameFolder: true,
+    convertOutputDir: path.join(os.homedir(), "Downloads"),
   },
 });
 
@@ -31,6 +38,23 @@ let tray = null;
 let isQuitting = false;
 let activeDownloadProcess = null;
 let cancelRequested = false;
+let activeConvertProcess = null;
+let convertCancelRequested = false;
+
+// Kills a child process and everything it spawned. A plain .kill() on
+// Windows often leaves the process (or its ffmpeg child) running.
+function killProcessTree(proc) {
+  if (!proc) return;
+  if (process.platform === "win32") {
+    exec(`taskkill /pid ${proc.pid} /T /F`, () => {});
+  } else {
+    try {
+      proc.kill("SIGKILL");
+    } catch (e) {
+      /* ignore */
+    }
+  }
+}
 
 // ---------- binary resolution ----------
 // In development, yt-dlp.exe / ffmpeg.exe are expected in ./bin.
@@ -155,19 +179,9 @@ app.on("window-all-closed", () => {
 app.on("before-quit", () => {
   isQuitting = true;
   // Don't leave an orphaned yt-dlp/ffmpeg process running in the
-  // background if the app is closed while a download is in progress.
-  if (activeDownloadProcess) {
-    const pid = activeDownloadProcess.pid;
-    if (process.platform === "win32") {
-      exec(`taskkill /pid ${pid} /T /F`, () => {});
-    } else {
-      try {
-        activeDownloadProcess.kill("SIGKILL");
-      } catch (e) {
-        /* ignore */
-      }
-    }
-  }
+  // background if the app is closed while a download/conversion is running.
+  killProcessTree(activeDownloadProcess);
+  killProcessTree(activeConvertProcess);
 });
 
 // ---------- IPC: settings ----------
@@ -204,10 +218,21 @@ ipcMain.handle("shell:openFolder", (event, filePath) => {
 });
 
 ipcMain.handle("shell:openExternal", (event, url) => {
-  shell.openExternal(url);
+  // Only ever open web links, never file:// or other protocol handlers.
+  if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+    shell.openExternal(url);
+  }
 });
 
 ipcMain.handle("app:getVersion", () => APP_VERSION);
+
+ipcMain.handle("app:notify", (event, { title, body }) => {
+  // Only show a tray balloon when the window isn't in front, so the user
+  // still hears about finished work while NWGrabio sits in the tray.
+  if (!mainWindow || !mainWindow.isVisible() || !mainWindow.isFocused()) {
+    notify(String(title || APP_NAME), String(body || ""));
+  }
+});
 
 // ---------- IPC: clipboard read is done in renderer via navigator.clipboard ----------
 
@@ -221,7 +246,8 @@ ipcMain.handle("ytdlp:fetchInfo", async (event, url) => {
       return;
     }
 
-    const args = ["-j", "--no-warnings", "--skip-download", "--no-playlist", url];
+    // "--" stops yt-dlp from treating a pasted value that starts with "-" as an option.
+    const args = ["-j", "--no-warnings", "--skip-download", "--no-playlist", "--", url];
     const proc = spawn(ytDlpPath, args);
     let stdout = "";
     let stderr = "";
@@ -267,22 +293,8 @@ const QUALITY_FORMATS = {
 
 ipcMain.handle("ytdlp:cancel", () => {
   cancelRequested = true;
-  if (activeDownloadProcess) {
-    const pid = activeDownloadProcess.pid;
-    if (process.platform === "win32") {
-      // A plain .kill() on Windows often fails to actually terminate the
-      // process, especially since yt-dlp spawns ffmpeg as a child process
-      // during merging. taskkill with /T (tree) /F (force) reliably kills
-      // the whole process tree.
-      exec(`taskkill /pid ${pid} /T /F`, () => {});
-    } else {
-      try {
-        activeDownloadProcess.kill("SIGKILL");
-      } catch (e) {
-        /* ignore */
-      }
-    }
-  }
+  // yt-dlp spawns ffmpeg during merging, so the whole tree must go.
+  killProcessTree(activeDownloadProcess);
   return true;
 });
 
@@ -318,7 +330,7 @@ ipcMain.handle("ytdlp:download", async (event, { url, quality, outputDir, playli
     if (includeSubtitles && subtitles) {
       a.push("--write-sub", "--write-auto-sub", "--sub-lang", "en", "--sub-format", "srt", "--sleep-subtitles", "1");
     }
-    a.push(url);
+    a.push("--", url);
     return a;
   }
 
@@ -399,6 +411,152 @@ ipcMain.handle("ytdlp:download", async (event, { url, quality, outputDir, playli
     runOnce(buildArgs({ includeSubtitles: true, restrictedClient: false }), {
       allowSubtitleFallback: true,
       allow403Fallback: true,
+    });
+  });
+});
+
+// ---------- local file converter (ffmpeg) ----------
+
+ipcMain.handle("dialog:chooseMediaFiles", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose video or audio files to convert",
+    properties: ["openFile", "multiSelections"],
+    filters: [
+      { name: "Video and audio files", extensions: converter.MEDIA_EXTENSIONS },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  if (result.canceled) return [];
+  return result.filePaths;
+});
+
+ipcMain.handle("dialog:chooseConvertFolder", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    defaultPath: store.get("convertOutputDir"),
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (result.canceled || result.filePaths.length === 0) return null;
+  const folder = result.filePaths[0];
+  store.set("convertOutputDir", folder);
+  return folder;
+});
+
+ipcMain.handle("convert:probe", async (event, filePaths) => {
+  const ffmpegPath = getFfmpegPath();
+  if (!Array.isArray(filePaths)) return [];
+  if (!fs.existsSync(ffmpegPath)) {
+    return filePaths.map((p) => ({ path: p, name: path.basename(String(p)), error: "The converter engine (ffmpeg) is missing from this build. Please reinstall NWGrabio." }));
+  }
+  const results = [];
+  for (const p of filePaths) {
+    if (typeof p !== "string" || !p) continue;
+    results.push(await converter.probeFile(ffmpegPath, p));
+  }
+  return results;
+});
+
+ipcMain.handle("convert:cancel", () => {
+  convertCancelRequested = true;
+  killProcessTree(activeConvertProcess);
+  return true;
+});
+
+ipcMain.handle("convert:run", async (event, opts) => {
+  convertCancelRequested = false;
+  const ffmpegPath = getFfmpegPath();
+  const { input, format, videoQuality, resolution, audioBitrate, sameFolder, outputDir } = opts || {};
+
+  if (!fs.existsSync(ffmpegPath)) {
+    return { ok: false, error: "The converter engine (ffmpeg) is missing from this build. Please reinstall NWGrabio." };
+  }
+  if (typeof input !== "string" || !fs.existsSync(input) || !fs.statSync(input).isFile()) {
+    return { ok: false, error: "The original file could not be found. It may have been moved or deleted." };
+  }
+  if (!converter.isAudioFormat(format) && !converter.isVideoFormat(format)) {
+    return { ok: false, error: `Unknown output format "${format}".` };
+  }
+
+  const probe = await converter.probeFile(ffmpegPath, input);
+  if (probe.error) return { ok: false, error: probe.error };
+  if (converter.isAudioFormat(format) && !probe.hasAudio) {
+    return { ok: false, error: "This file has no audio track to convert." };
+  }
+  if (converter.isVideoFormat(format) && !probe.hasVideo) {
+    return { ok: false, error: "This is an audio-only file. Choose an audio format (MP3, M4A, WAV...) to convert it." };
+  }
+
+  const targetDir = sameFolder ? path.dirname(input) : typeof outputDir === "string" && outputDir ? outputDir : path.dirname(input);
+  try {
+    fs.mkdirSync(targetDir, { recursive: true });
+    fs.accessSync(targetDir, fs.constants.W_OK);
+  } catch (e) {
+    return { ok: false, error: `Can't save to "${targetDir}". Choose a different output folder.` };
+  }
+
+  const ext = (converter.VIDEO_FORMATS[format] || converter.AUDIO_FORMATS[format]).ext;
+  const baseName = path.basename(input, path.extname(input));
+  const output = converter.uniqueOutputPath(targetDir, baseName, ext, input);
+  const args = converter.buildConvertArgs({ input, output, format, videoQuality, resolution, audioBitrate, probe });
+
+  return new Promise((resolve) => {
+    const proc = spawn(ffmpegPath, args, { windowsHide: true });
+    activeConvertProcess = proc;
+    let stderrBuf = "";
+    let stdoutBuf = "";
+    let lastSent = 0;
+
+    const removePartial = () => {
+      try {
+        if (fs.existsSync(output)) fs.unlinkSync(output);
+      } catch (e) {
+        /* file may still be locked for a moment on Windows; harmless */
+      }
+    };
+
+    proc.stdout.on("data", (data) => {
+      stdoutBuf += data.toString();
+      const lines = stdoutBuf.split(/\r?\n/);
+      stdoutBuf = lines.pop();
+      let outTime = null;
+      let speed = null;
+      for (const line of lines) {
+        const [k, v] = line.split("=");
+        if ((k === "out_time_us" || k === "out_time_ms") && /^\d+$/.test(v)) outTime = Number(v) / 1e6;
+        else if (k === "speed" && v && v !== "N/A") speed = v.trim();
+      }
+      const now = Date.now();
+      if (outTime !== null && now - lastSent > 150) {
+        lastSent = now;
+        const percent = probe.duration ? Math.min(99.9, (outTime / probe.duration) * 100) : null;
+        event.sender.send("convert:progress", { percent, seconds: outTime, duration: probe.duration, speed });
+      }
+    });
+
+    proc.stderr.on("data", (d) => {
+      stderrBuf += d.toString();
+      if (stderrBuf.length > 200000) stderrBuf = stderrBuf.slice(-100000);
+    });
+
+    proc.on("close", (code) => {
+      activeConvertProcess = null;
+      if (convertCancelRequested) {
+        // Give Windows a moment to release the file handle before deleting.
+        setTimeout(removePartial, 400);
+        resolve({ ok: false, cancelled: true });
+        return;
+      }
+      if (code === 0 && fs.existsSync(output)) {
+        resolve({ ok: true, file: output, size: fs.statSync(output).size });
+        return;
+      }
+      removePartial();
+      resolve({ ok: false, error: converter.summarizeFfmpegError(stderrBuf) });
+    });
+
+    proc.on("error", (err) => {
+      activeConvertProcess = null;
+      removePartial();
+      resolve({ ok: false, error: err.message });
     });
   });
 });

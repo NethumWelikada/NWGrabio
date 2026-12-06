@@ -2,6 +2,29 @@
 
 All notable changes to NWGrabio are documented here.
 
+## 1.5.0
+
+### Added
+- **Convert files**: a new tab that converts video and audio files on your computer. Nothing is downloaded and no internet connection is needed.
+  - Video formats: MP4, MKV, MOV, WEBM, AVI and animated GIF.
+  - Audio formats: MP3, M4A (AAC), WAV, FLAC, OGG and OPUS. Picking an audio format for a video file extracts its sound.
+  - Pick the quality (High, Balanced, Small file) and resolution (keep original, or 4K down to 360p) for video, and the bitrate (96 to 320 kbps) for audio.
+  - Add files by dragging them onto the window or browsing for them, and convert many files in one batch.
+  - Every file shows whether it's video or audio, plus its resolution, length and size. Files that can't be converted to the chosen format are marked and skipped.
+  - Converted files are saved next to the original or in a folder you choose. Originals are never changed or overwritten: if a file with the same name exists, the new file is named "name (1)".
+  - Shows live progress and conversion speed. Cancel removes the unfinished file.
+  - Portrait and rotated phone videos keep the right orientation. Lowering the resolution never stretches the video or makes it bigger.
+- Converter settings are remembered between sessions.
+- Notifications when a download or conversion finishes are now actually shown while the window is in the tray.
+
+### Fixed
+- Progress updates no longer pile up duplicate listeners after several downloads.
+- File names and links containing characters like `<` or `&` now display correctly in the queue and recent files list.
+
+### Security
+- Links starting with "-" can no longer be read by yt-dlp as command options.
+- The app only opens http and https links in your browser.
+
 ## 1.3.0
 
 ### Fixed

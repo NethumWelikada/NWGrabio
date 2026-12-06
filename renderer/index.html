@@ -34,6 +34,12 @@
     </div>
   </header>
 
+  <nav class="tabs" role="tablist">
+    <button class="tab active" id="tab-btn-download" data-tab="download" role="tab">&#11015;&#xFE0E; Download</button>
+    <button class="tab" id="tab-btn-convert" data-tab="convert" role="tab">&#8644; Convert files</button>
+  </nav>
+
+  <div class="tab-panel" id="tab-download">
   <section class="card">
     <div class="section-label">Add a link</div>
     <div class="row">
@@ -76,8 +82,6 @@
     </div>
   </section>
 
-  <div class="toast" id="toast" hidden></div>
-
   <section class="card">
     <div class="section-label">Download</div>
     <div class="row">
@@ -88,6 +92,85 @@
     <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
     <p class="status" id="status-text">Ready</p>
   </section>
+  </div>
+
+  <div class="tab-panel" id="tab-convert" hidden>
+  <section class="card">
+    <div class="section-label">Add files from your computer</div>
+    <div class="dropzone" id="dropzone" tabindex="0">
+      <div class="dropzone-icon">&#8644;</div>
+      <div class="dropzone-title">Drop video or audio files here</div>
+      <div class="dropzone-sub">or <a id="browse-files-link">browse your computer</a> &middot; MP4, MKV, MOV, AVI, WEBM, MP3, WAV, FLAC, M4A and more</div>
+    </div>
+    <div class="file-list" id="file-list" hidden></div>
+    <div class="row file-list-actions" id="file-list-actions" hidden>
+      <span class="hint" id="file-count"></span>
+      <span class="spacer"></span>
+      <button class="btn secondary" id="add-files-btn">+ Add files</button>
+      <button class="btn secondary" id="clear-files-btn">Clear all</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-label">Convert settings</div>
+    <div class="settings-row">
+      <div class="settings-col">
+        <label class="field-label">Convert to</label>
+        <div class="select2" id="format-select">
+          <div class="select2-field" id="format-field">
+            <span id="format-value">MP4</span>
+            <span class="select2-arrow">&#9662;</span>
+          </div>
+        </div>
+        <div id="video-options">
+          <div class="settings-row tight">
+            <div class="settings-col">
+              <label class="field-label">Quality</label>
+              <div class="select2" id="vquality-select">
+                <div class="select2-field" id="vquality-field"><span id="vquality-value">Balanced</span><span class="select2-arrow">&#9662;</span></div>
+              </div>
+            </div>
+            <div class="settings-col">
+              <label class="field-label">Resolution</label>
+              <div class="select2" id="resolution-select">
+                <div class="select2-field" id="resolution-field"><span id="resolution-value">Keep original</span><span class="select2-arrow">&#9662;</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="audio-options" hidden>
+          <label class="field-label">Audio bitrate</label>
+          <div class="select2" id="bitrate-select">
+            <div class="select2-field" id="bitrate-field"><span id="bitrate-value">192 kbps</span><span class="select2-arrow">&#9662;</span></div>
+          </div>
+        </div>
+        <p class="hint" id="format-hint"></p>
+      </div>
+      <div class="settings-col">
+        <label class="field-label">Save converted files to</label>
+        <label class="checkbox-row first"><input type="checkbox" id="same-folder-check" checked> Same folder as the original file</label>
+        <div class="row" id="convert-folder-row" style="margin-top:8px;">
+          <input id="convert-folder-input" type="text" readonly>
+          <button class="btn secondary" id="convert-browse-btn">Browse</button>
+        </div>
+        <p class="hint">Originals are never changed or overwritten.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-label">Convert</div>
+    <div class="row">
+      <button class="btn primary" id="convert-btn">Convert</button>
+      <button class="btn danger" id="convert-cancel-btn" disabled>Cancel</button>
+      <button class="btn success" id="convert-open-btn" disabled>Open Folder</button>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="convert-progress-fill"></div></div>
+    <p class="status" id="convert-status-text">Add files to get started</p>
+  </section>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
 
   <section class="body-row">
     <div class="log-col">
@@ -95,7 +178,7 @@
       <div class="log-box" id="log-box"></div>
     </div>
     <div class="recent-col">
-      <div class="section-label">Recent downloads</div>
+      <div class="section-label">Recent files</div>
       <div class="recent-box" id="recent-box">
         <div class="muted-note">Nothing yet.</div>
       </div>
